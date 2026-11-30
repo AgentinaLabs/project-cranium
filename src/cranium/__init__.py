@@ -5,11 +5,19 @@ from cranium.adapters.mock import MockModelAdapter
 from cranium.api import create_gateway, process_prompt
 from cranium.controller.base import PolicyEngine
 from cranium.controller.baseline import ProvisionalBaselinePolicy
+from cranium.controller.persistence import (
+    InMemoryPolicyPersistence,
+    LocalFilePolicyPersistence,
+    PolicyCheckpoint,
+    PolicyPersistence,
+)
 from cranium.evaluation import ProvisionalRuleEvaluator, ResponseEvaluator
 from cranium.execution import (
     CallExecutionError,
     CallLimitExceededError,
+    CallTimeoutError,
     ControlledCallManager,
+    TokenBudgetExceededError,
     UnauthorizedCallError,
 )
 from cranium.gateway import CraniumGateway, GatewayResponse
@@ -24,17 +32,19 @@ from cranium.types import (
     ModelResponse,
     ObservableState,
     OutgoingModelRequest,
+    TokenUsageRecord,
 )
 
 __version__ = "0.1.0"
 
 __all__ = [
+    # Execution & Exceptions
     "CallExecutionError",
     "CallLimitExceededError",
+    "CallTimeoutError",
     # Core types
     "ControlAction",
     "ControlDecision",
-    # Execution & Exceptions
     "ControlledCallManager",
     # Gateway & API
     "CraniumGateway",
@@ -44,22 +54,29 @@ __all__ = [
     "ExecutionEventType",
     "ExecutionTrace",
     "GatewayResponse",
+    # Persistence
+    "InMemoryPolicyPersistence",
     "IncomingRequest",
     "InteractionMetadata",
-    "MockModelAdapter",
+    "LocalFilePolicyPersistence",
     # Adapters
+    "MockModelAdapter",
     "ModelAdapter",
     "ModelResponse",
     "ObservableState",
     "OutgoingModelRequest",
+    "PolicyCheckpoint",
     # Controller
     "PolicyEngine",
+    "PolicyPersistence",
     "ProvisionalBaselinePolicy",
-    "ProvisionalRuleEvaluator",
     # Evaluation
+    "ProvisionalRuleEvaluator",
     "ResponseEvaluator",
     # Observation
     "StateBuilder",
+    "TokenBudgetExceededError",
+    "TokenUsageRecord",
     "UnauthorizedCallError",
     "create_gateway",
     "process_prompt",

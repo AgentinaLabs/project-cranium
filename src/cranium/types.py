@@ -21,6 +21,36 @@ class ControlAction(StrEnum):
 
 
 @dataclass(frozen=True)
+class TokenUsageRecord:
+    """Typed record of observable token consumption.
+
+    Explicitly distinguishes between verified provider-reported token counts,
+    estimated values, and unknown token usage, avoiding sentinel dictionaries.
+    """
+
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    is_estimated: bool = False
+    is_unknown: bool = False
+
+    @property
+    def has_exact_counts(self) -> bool:
+        """Check whether exact provider-reported counts are available."""
+        return not self.is_unknown and not self.is_estimated and self.total_tokens is not None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert token record to dictionary for telemetry and metadata."""
+        return {
+            "prompt_tokens": self.prompt_tokens,
+            "completion_tokens": self.completion_tokens,
+            "total_tokens": self.total_tokens,
+            "is_estimated": self.is_estimated,
+            "is_unknown": self.is_unknown,
+        }
+
+
+@dataclass(frozen=True)
 class IncomingRequest:
     """External request received by the Cranium gateway."""
 
@@ -29,6 +59,7 @@ class IncomingRequest:
     request_id: str = ""
     max_permitted_calls: int = 3
     timeout_seconds: float = 30.0
+    max_cumulative_tokens: int | None = None
     allowed_models: list[str] = field(default_factory=lambda: ["mock-model", "default"])
     metadata: dict[str, Any] = field(default_factory=dict)
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -47,6 +78,7 @@ class OutgoingModelRequest:
     max_tokens: int | None = 1024
     stop_sequences: list[str] = field(default_factory=list)
     timeout_seconds: float = 15.0
+    estimated_prompt_tokens: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -65,8 +97,26 @@ class ModelResponse:
             "total_tokens": 0,
         }
     )
+    usage_record: TokenUsageRecord | None = None
     latency_ms: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def get_token_record(self) -> TokenUsageRecord:
+        """Return the structured TokenUsageRecord, constructing from token_usage if needed."""
+        if self.usage_record is not None:
+            return self.usage_record
+        if self.token_usage:
+            prompt = self.token_usage.get("prompt_tokens")
+            comp = self.token_usage.get("completion_tokens")
+            total = self.token_usage.get("total_tokens")
+            return TokenUsageRecord(
+                prompt_tokens=prompt,
+                completion_tokens=comp,
+                total_tokens=total,
+                is_estimated=False,
+                is_unknown=False,
+            )
+        return TokenUsageRecord(is_unknown=True)
 
 
 @dataclass(frozen=True)
@@ -95,8 +145,8 @@ class ObservableState:
     """Observable interaction state presented to the executive policy engine.
 
     Strictly constructed from external request data, interaction history,
-    observable model outputs, and evaluation metrics. Does not contain
-    internal LLM activations, hidden states, or private model reasoning.
+    observable model outputs, resource measurements, and evaluation metrics.
+    Does not contain internal LLM activations, hidden states, or private model reasoning.
     """
 
     request_id: str
@@ -108,6 +158,10 @@ class ObservableState:
     latest_evaluation: EvaluationResult | None = None
     history_summary: list[dict[str, Any]] = field(default_factory=list)
     active_constraints: dict[str, Any] = field(default_factory=dict)
+    cumulative_token_usage: TokenUsageRecord = field(default_factory=TokenUsageRecord)
+    elapsed_time_seconds: float = 0.0
+    remaining_call_budget: int = 0
+    remaining_token_budget: int | None = None
 
 
 @dataclass(frozen=True)

@@ -2,11 +2,12 @@
 
 Serves as the single controlled entry point for all external requests.
 Coordinates state construction, policy decision selection, call management,
-evaluation, and telemetry tracing.
+evaluation, resource tracking, and telemetry tracing.
 """
 
 from __future__ import annotations
 
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,7 +16,12 @@ from cranium.adapters.base import ModelAdapter
 from cranium.controller.base import PolicyEngine
 from cranium.controller.baseline import ProvisionalBaselinePolicy
 from cranium.evaluation import ProvisionalRuleEvaluator, ResponseEvaluator
-from cranium.execution import CallExecutionError, ControlledCallManager
+from cranium.execution import (
+    CallExecutionError,
+    CallTimeoutError,
+    ControlledCallManager,
+    TokenBudgetExceededError,
+)
 from cranium.observation import StateBuilder
 from cranium.telemetry import ExecutionEventType, ExecutionTrace, redact_prompt
 from cranium.types import (
@@ -58,22 +64,28 @@ class CraniumGateway:
         self.preserve_full_prompts = preserve_full_prompts
         self.max_loop_iterations = max_loop_iterations
 
+    def shutdown(self, wait: bool = False) -> None:
+        """Release call manager thread resources."""
+        self.call_manager.shutdown(wait=wait)
+
     def process(self, request: IncomingRequest) -> GatewayResponse:
         """Process an external request through Cranium's executive control pipeline."""
-        # Ensure a unique request ID exists
         req_id = request.request_id or f"req-{uuid.uuid4().hex[:10]}"
         if not request.request_id:
-            # Create a shallow copy with assigned ID
             request = IncomingRequest(
                 prompt=request.prompt,
                 caller_id=request.caller_id,
                 request_id=req_id,
                 max_permitted_calls=request.max_permitted_calls,
                 timeout_seconds=request.timeout_seconds,
+                max_cumulative_tokens=request.max_cumulative_tokens,
                 allowed_models=request.allowed_models,
                 metadata=request.metadata,
                 timestamp=request.timestamp,
             )
+
+        start_monotonic = time.monotonic()
+        request_deadline = start_monotonic + request.timeout_seconds
 
         trace = ExecutionTrace(request_id=req_id, preserve_full_prompts=self.preserve_full_prompts)
         trace.record(
@@ -84,6 +96,8 @@ class CraniumGateway:
                     request.prompt, preserve_full=self.preserve_full_prompts
                 ),
                 "max_permitted_calls": request.max_permitted_calls,
+                "max_cumulative_tokens": request.max_cumulative_tokens,
+                "timeout_seconds": request.timeout_seconds,
                 "allowed_models": request.allowed_models,
             },
         )
@@ -97,7 +111,28 @@ class CraniumGateway:
         while step < self.max_loop_iterations:
             step += 1
 
-            # 1. Construct observable state
+            # Check request-level wall deadline
+            now_mono = time.monotonic()
+            if now_mono >= request_deadline:
+                timeout_msg = (
+                    f"Gateway request timeout exceeded ({request.timeout_seconds:.2f}s deadline)."
+                )
+                trace.record(
+                    ExecutionEventType.RESPONSE_RETURNED,
+                    details={"status": "REJECTED", "reason": timeout_msg},
+                )
+                return GatewayResponse(
+                    request_id=req_id,
+                    status="REJECTED",
+                    output=None,
+                    calls_made=calls_made,
+                    trace=trace,
+                    latest_evaluation=latest_eval,
+                    rejection_reason=timeout_msg,
+                    metadata={"total_steps": step, "elapsed_seconds": now_mono - start_monotonic},
+                )
+
+            # 1. Construct observable state with resource metrics
             state = state_builder.build_state(
                 step=step,
                 total_calls_made=calls_made,
@@ -134,7 +169,10 @@ class CraniumGateway:
                     calls_made=calls_made,
                     trace=trace,
                     latest_evaluation=latest_eval,
-                    metadata={"total_steps": step},
+                    metadata={
+                        "total_steps": step,
+                        "elapsed_seconds": time.monotonic() - start_monotonic,
+                    },
                 )
 
             elif decision.action == ControlAction.REJECT_REQUEST:
@@ -154,7 +192,10 @@ class CraniumGateway:
                     trace=trace,
                     latest_evaluation=latest_eval,
                     rejection_reason=decision.rejection_reason,
-                    metadata={"total_steps": step},
+                    metadata={
+                        "total_steps": step,
+                        "elapsed_seconds": time.monotonic() - start_monotonic,
+                    },
                 )
 
             elif decision.action == ControlAction.CALL_MODEL:
@@ -170,13 +211,20 @@ class CraniumGateway:
                         rejection_reason=err_msg,
                     )
 
+                # Compute remaining deadline budget for this specific call
+                remaining_request_time = max(0.001, request_deadline - time.monotonic())
+                call_timeout = min(decision.model_request.timeout_seconds, remaining_request_time)
+                cumulative_tokens = state.cumulative_token_usage.total_tokens or 0
+
                 try:
-                    # Controlled call execution
+                    # Controlled call execution with real-time deadline and token accounting
                     latest_response = self.call_manager.execute(
                         model_request=decision.model_request,
                         original_request=request,
                         current_calls_made=calls_made,
+                        current_cumulative_tokens=cumulative_tokens,
                         trace=trace,
+                        effective_timeout=call_timeout,
                     )
                     calls_made += 1
 
@@ -193,7 +241,7 @@ class CraniumGateway:
                         },
                     )
 
-                    # Update observable history
+                    # Update observable history and cumulative resources
                     state_builder.record_step(
                         step=step,
                         action="CALL_MODEL",
@@ -201,7 +249,7 @@ class CraniumGateway:
                         evaluation=latest_eval,
                     )
 
-                except CallExecutionError as exc:
+                except (CallTimeoutError, TokenBudgetExceededError, CallExecutionError) as exc:
                     trace.record(
                         ExecutionEventType.RESPONSE_RETURNED,
                         details={"status": "REJECTED", "error": str(exc)},
@@ -213,7 +261,10 @@ class CraniumGateway:
                         calls_made=calls_made,
                         trace=trace,
                         rejection_reason=str(exc),
-                        metadata={"total_steps": step},
+                        metadata={
+                            "total_steps": step,
+                            "elapsed_seconds": time.monotonic() - start_monotonic,
+                        },
                     )
 
         # Loop iteration limit reached without terminal decision
@@ -232,5 +283,8 @@ class CraniumGateway:
             trace=trace,
             latest_evaluation=latest_eval,
             rejection_reason=overflow_reason,
-            metadata={"total_steps": step},
+            metadata={
+                "total_steps": step,
+                "elapsed_seconds": time.monotonic() - start_monotonic,
+            },
         )

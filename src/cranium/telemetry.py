@@ -56,6 +56,7 @@ class ExecutionEventType(StrEnum):
     POLICY_DECISION = "POLICY_DECISION"
     CALL_INITIATED = "CALL_INITIATED"
     RESPONSE_RECEIVED = "RESPONSE_RECEIVED"
+    CALL_TIMED_OUT = "CALL_TIMED_OUT"
     EVALUATION_COMPLETED = "EVALUATION_COMPLETED"
     RESPONSE_RETURNED = "RESPONSE_RETURNED"
     CALL_REJECTED = "CALL_REJECTED"
@@ -81,7 +82,9 @@ class ExecutionTrace:
         self._events: list[ExecutionEvent] = []
 
     def record(
-        self, event_type: ExecutionEventType, details: dict[str, Any] | None = None
+        self,
+        event_type: ExecutionEventType,
+        details: dict[str, Any] | None = None,
     ) -> ExecutionEvent:
         """Record an execution event with sanitization."""
         safe_details = sanitize_value(details or {})

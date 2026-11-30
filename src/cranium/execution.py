@@ -1,10 +1,12 @@
 """Controlled Call Manager for Project Cranium.
 
-Enforces execution permissions, rate/call limits, timeout constraints, and model
-whitelisting before delegating calls to the underlying model adapter.
+Enforces execution permissions, rate/call limits, cumulative token budgets,
+and real-time request deadlines before delegating calls to the underlying model adapter.
 """
 
 from __future__ import annotations
+
+import concurrent.futures
 
 from cranium.adapters.base import ModelAdapter
 from cranium.telemetry import ExecutionEventType, ExecutionTrace, redact_prompt
@@ -29,23 +31,68 @@ class CallLimitExceededError(CallExecutionError):
     pass
 
 
+class CallTimeoutError(CallExecutionError):
+    """Raised when a model call exceeds its allocated real-time deadline.
+
+    NOTE ON SYNCHRONOUS CANCELLATION:
+    In Python, synchronous worker threads executing blocking operations cannot be
+    forcibly cancelled at the OS thread level without cooperative interruption or
+    native transport cancellation. This timeout enforces a strict caller-facing
+    deadline at the control layer and isolates the execution state: any late
+    response produced by an abandoned thread is discarded and cannot mutate the
+    gateway state. Genuine cancellation requires an asynchronous transport or
+    provider-native cancellation handles.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        timeout_seconds: float,
+        is_provider_cancelled: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.timeout_seconds = timeout_seconds
+        self.is_provider_cancelled = is_provider_cancelled
+
+
+class TokenBudgetExceededError(CallExecutionError):
+    """Raised when a request-wide cumulative token budget would be exceeded."""
+
+    def __init__(self, message: str, required_tokens: int, remaining_budget: int) -> None:
+        super().__init__(message)
+        self.required_tokens = required_tokens
+        self.remaining_budget = remaining_budget
+
+
+def estimate_prompt_tokens(prompt: str) -> int:
+    """Heuristic approximation of prompt tokens (roughly 1 token per 4 characters)."""
+    return max(1, len(prompt.strip()) // 4)
+
+
 class ControlledCallManager:
     """Validates, authorizes, and executes model requests through the adapter layer."""
 
     def __init__(self, adapter: ModelAdapter) -> None:
         self.adapter = adapter
+        self._executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=8,
+            thread_name_prefix="cranium-call-worker",
+        )
+        self._abandoned_call_ids: set[str] = set()
+
+    def shutdown(self, wait: bool = False) -> None:
+        """Shut down the underlying worker executor."""
+        self._executor.shutdown(wait=wait, cancel_futures=True)
 
     def validate_call(
         self,
         model_request: OutgoingModelRequest,
         original_request: IncomingRequest,
         current_calls_made: int,
+        current_cumulative_tokens: int = 0,
     ) -> tuple[bool, str | None]:
-        """Validate an outgoing call against execution limits and permissions.
-
-        Returns (is_valid, rejection_reason).
-        """
-        # Check call quota
+        """Validate an outgoing call against quotas, whitelists, and token budget."""
+        # 1. Check call quota
         if current_calls_made >= original_request.max_permitted_calls:
             return (
                 False,
@@ -53,7 +100,7 @@ class ControlledCallManager:
                 f"{original_request.max_permitted_calls} permitted.",
             )
 
-        # Check model whitelist
+        # 2. Check model whitelist
         if model_request.model_id not in original_request.allowed_models:
             return (
                 False,
@@ -61,19 +108,41 @@ class ControlledCallManager:
                 f"Allowed: {original_request.allowed_models}",
             )
 
-        # Check adapter support
+        # 3. Check adapter capability
         if not self.adapter.supports_model(model_request.model_id):
             return (
                 False,
                 f"Adapter does not support requested model '{model_request.model_id}'.",
             )
 
-        # Check prompt validity
+        # 4. Check prompt validity
         if not model_request.prompt.strip():
             return (
                 False,
                 "Model call rejected: Outgoing prompt cannot be empty.",
             )
+
+        # 5. Check cumulative token budget reservation
+        if original_request.max_cumulative_tokens is not None:
+            prompt_est = (
+                model_request.estimated_prompt_tokens
+                if model_request.estimated_prompt_tokens is not None
+                else estimate_prompt_tokens(model_request.prompt)
+            )
+            output_allowance = model_request.max_tokens or 0
+            required_reservation = prompt_est + output_allowance
+            remaining_budget = max(
+                0, original_request.max_cumulative_tokens - current_cumulative_tokens
+            )
+
+            if required_reservation > remaining_budget:
+                return (
+                    False,
+                    f"Token budget exceeded: reservation ({required_reservation} tokens: "
+                    f"{prompt_est} prompt + {output_allowance} max_output) exceeds "
+                    f"remaining budget ({remaining_budget} tokens of "
+                    f"{original_request.max_cumulative_tokens} limit).",
+                )
 
         return True, None
 
@@ -82,13 +151,16 @@ class ControlledCallManager:
         model_request: OutgoingModelRequest,
         original_request: IncomingRequest,
         current_calls_made: int,
+        current_cumulative_tokens: int = 0,
         trace: ExecutionTrace | None = None,
+        effective_timeout: float | None = None,
     ) -> ModelResponse:
-        """Validate and dispatch a controlled model call via the adapter."""
+        """Validate, authorize, and dispatch a controlled model call with timeout bounds."""
         is_valid, rejection_reason = self.validate_call(
             model_request=model_request,
             original_request=original_request,
             current_calls_made=current_calls_made,
+            current_cumulative_tokens=current_cumulative_tokens,
         )
 
         if not is_valid:
@@ -101,9 +173,27 @@ class ControlledCallManager:
                         "reason": rejection_reason,
                     },
                 )
-            if "quota exceeded" in (rejection_reason or "").lower():
+            reason_lower = (rejection_reason or "").lower()
+            if "token budget exceeded" in reason_lower:
+                prompt_est = (
+                    model_request.estimated_prompt_tokens
+                    if model_request.estimated_prompt_tokens is not None
+                    else estimate_prompt_tokens(model_request.prompt)
+                )
+                required = prompt_est + (model_request.max_tokens or 0)
+                remaining = max(
+                    0, (original_request.max_cumulative_tokens or 0) - current_cumulative_tokens
+                )
+                raise TokenBudgetExceededError(rejection_reason or "", required, remaining)
+            if "call quota exceeded" in reason_lower:
                 raise CallLimitExceededError(rejection_reason)
             raise UnauthorizedCallError(rejection_reason)
+
+        timeout = (
+            effective_timeout
+            if effective_timeout is not None
+            else min(model_request.timeout_seconds, original_request.timeout_seconds)
+        )
 
         if trace:
             trace.record(
@@ -117,20 +207,49 @@ class ControlledCallManager:
                     ),
                     "temperature": model_request.temperature,
                     "max_tokens": model_request.max_tokens,
+                    "timeout_seconds": timeout,
                 },
             )
 
-        # Execute call via provider adapter
-        response: ModelResponse = self.adapter.execute_call(model_request)
+        # Dispatch call with bounded real-time deadline
+        future = self._executor.submit(self.adapter.execute_call, model_request)
+        try:
+            response: ModelResponse = future.result(timeout=timeout)
+        except concurrent.futures.TimeoutError as exc:
+            # Mark call as abandoned so late responses cannot mutate state
+            self._abandoned_call_ids.add(model_request.call_id)
+            if trace:
+                trace.record(
+                    ExecutionEventType.CALL_TIMED_OUT,
+                    details={
+                        "call_id": model_request.call_id,
+                        "model_id": model_request.model_id,
+                        "timeout_seconds": timeout,
+                        "is_provider_cancelled": False,
+                    },
+                )
+            raise CallTimeoutError(
+                f"Model call '{model_request.call_id}' exceeded deadline of {timeout:.2f}s.",
+                timeout_seconds=timeout,
+                is_provider_cancelled=False,
+            ) from exc
+
+        # If call was abandoned during a previous cycle, reject response
+        if model_request.call_id in self._abandoned_call_ids:
+            raise CallExecutionError(
+                f"Response for abandoned call '{model_request.call_id}' arrived late "
+                "and was discarded."
+            )
 
         if trace:
+            token_rec = response.get_token_record()
             trace.record(
                 ExecutionEventType.RESPONSE_RECEIVED,
                 details={
                     "call_id": response.call_id,
                     "model_id": response.model_id,
                     "latency_ms": response.latency_ms,
-                    "token_usage": response.token_usage,
+                    "token_usage": token_rec.to_dict(),
                     "finish_reason": response.finish_reason,
                 },
             )
