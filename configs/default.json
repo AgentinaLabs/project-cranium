@@ -1,0 +1,28 @@
+{
+  "system": {
+    "name": "Project Cranium",
+    "version": "0.1.0",
+    "milestone": "1 - Repository Foundation and Controlled-Call Prototype"
+  },
+  "gateway": {
+    "max_loop_iterations": 5,
+    "preserve_full_prompts": false
+  },
+  "controller": {
+    "policy": "provisional-baseline-heuristic",
+    "version": "0.1.0-provisional",
+    "default_model": "mock-model",
+    "temperature": 0.7,
+    "max_tokens": 1024
+  },
+  "adapter": {
+    "type": "mock",
+    "default_model": "mock-model",
+    "simulated_latency_ms": 1.0
+  },
+  "evaluation": {
+    "evaluator": "ProvisionalRuleEvaluator",
+    "min_length": 1,
+    "max_length": 50000
+  }
+}
