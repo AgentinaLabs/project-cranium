@@ -1,0 +1,125 @@
+name: Project Cranium Validation
+
+on:
+  push:
+    branches:
+      - main
+      - "cranium/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      run_lint:
+        description: Run Ruff lint checks (always runs for push and pull requests)
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cranium-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  optional-dependency-matrix:
+    name: Optional dependencies / ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: core-only
+            extras: dev
+          - profile: gemini
+            extras: dev,gemini
+          - profile: openai
+            extras: dev,openai
+          - profile: anthropic
+            extras: dev,anthropic
+          - profile: providers
+            extras: dev,providers
+          - profile: rl
+            extras: dev,rl
+          - profile: all
+            extras: dev,providers,rl
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install selected dependency profile
+        run: python -m pip install -e ".[${{ matrix.extras }}]"
+
+      - name: Verify lazy core and selected optional imports
+        env:
+          CRANIUM_PROFILE: ${{ matrix.profile }}
+        run: |
+          python - <<'PY'
+          import importlib
+          import os
+
+          import cranium
+
+          profile = os.environ["CRANIUM_PROFILE"]
+          selected = {
+              "core-only": [],
+              "gemini": ["google.genai"],
+              "openai": ["openai"],
+              "anthropic": ["anthropic"],
+              "providers": ["google.genai", "openai", "anthropic"],
+              "rl": ["numpy", "torch"],
+              "all": ["google.genai", "openai", "anthropic", "numpy", "torch"],
+          }
+          for module_name in selected[profile]:
+              importlib.import_module(module_name)
+          print(f"Profile {profile!r} imported successfully; Cranium {cranium.__version__}")
+          PY
+
+  validation:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install every optional integration and development dependency
+        run: python -m pip install -e ".[providers,dev,rl]"
+
+      - name: Run full offline test suite with coverage gate
+        run: >-
+          python -m pytest -q
+          --cov=cranium
+          --cov-branch
+          --cov-report=term-missing
+          --cov-fail-under=80
+
+      - name: Run static compilation check
+        run: python -m compileall -q src tests experiments benchmarks
+
+      - name: Run Ruff
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_lint }}
+        run: python -m ruff check .
+
+      - name: Build distribution wheel
+        run: python -m pip wheel . --no-deps --no-build-isolation --wheel-dir dist

@@ -109,7 +109,7 @@ class StateBuilder:
         remaining_calls = max(0, self.request.max_permitted_calls - total_calls_made)
 
         remaining_tokens: int | None = None
-        if self.request.max_cumulative_tokens is not None:
+        if self.request.max_cumulative_tokens is not None and not cumulative_tokens.is_unknown:
             remaining_tokens = max(
                 0, self.request.max_cumulative_tokens - (cumulative_tokens.total_tokens or 0)
             )

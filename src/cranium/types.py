@@ -36,8 +36,16 @@ class TokenUsageRecord:
 
     @property
     def has_exact_counts(self) -> bool:
-        """Check whether exact provider-reported counts are available."""
-        return not self.is_unknown and not self.is_estimated and self.total_tokens is not None
+        """Check whether all three exact provider-reported counts are available."""
+        counts = (self.prompt_tokens, self.completion_tokens, self.total_tokens)
+        return (
+            not self.is_unknown
+            and not self.is_estimated
+            and all(
+                isinstance(value, int) and not isinstance(value, bool) and value >= 0
+                for value in counts
+            )
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Convert token record to dictionary for telemetry and metadata."""
@@ -90,13 +98,7 @@ class ModelResponse:
     model_id: str
     content: str
     finish_reason: str = "stop"
-    token_usage: dict[str, int] = field(
-        default_factory=lambda: {
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
-            "total_tokens": 0,
-        }
-    )
+    token_usage: dict[str, int] = field(default_factory=dict)
     usage_record: TokenUsageRecord | None = None
     latency_ms: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -105,18 +107,24 @@ class ModelResponse:
         """Return the structured TokenUsageRecord, constructing from token_usage if needed."""
         if self.usage_record is not None:
             return self.usage_record
-        if self.token_usage:
-            prompt = self.token_usage.get("prompt_tokens")
-            comp = self.token_usage.get("completion_tokens")
-            total = self.token_usage.get("total_tokens")
-            return TokenUsageRecord(
-                prompt_tokens=prompt,
-                completion_tokens=comp,
-                total_tokens=total,
-                is_estimated=False,
-                is_unknown=False,
-            )
-        return TokenUsageRecord(is_unknown=True)
+        raw_counts = {
+            "prompt_tokens": self.token_usage.get("prompt_tokens"),
+            "completion_tokens": self.token_usage.get("completion_tokens"),
+            "total_tokens": self.token_usage.get("total_tokens"),
+        }
+        counts = {
+            name: value
+            for name, value in raw_counts.items()
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        }
+        complete = len(counts) == 3
+        return TokenUsageRecord(
+            prompt_tokens=counts.get("prompt_tokens"),
+            completion_tokens=counts.get("completion_tokens"),
+            total_tokens=counts.get("total_tokens"),
+            is_estimated=False,
+            is_unknown=not complete,
+        )
 
 
 @dataclass(frozen=True)

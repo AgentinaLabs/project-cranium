@@ -1,0 +1,86 @@
+{
+  "manifest_version": "cranium-task-split-manifest-v1",
+  "split_algorithm": "cranium-stratified-split-v2",
+  "split_id": "cranium-answerability-tasks-v1.1-seed-20261202",
+  "source_dataset": {
+    "dataset_id": "cranium-answerability-tasks-v1.1",
+    "file_name": "live_tasks.json",
+    "sha256": "6f26e1092c4fee814cf34e00c1b2d67ad1f23c895b8721d2de3faf2d77831763",
+    "task_count": 12
+  },
+  "seed": 20261202,
+  "ratios": {
+    "train": 0.6,
+    "validation": 0.2,
+    "test": 0.2
+  },
+  "grouping": "task_id",
+  "splits": {
+    "train": {
+      "task_ids": [
+        "invoice_due_date_missing_01",
+        "extract_missing_email_01",
+        "classify_priority_01",
+        "math_expr_01",
+        "budget_remaining_01",
+        "math_mul_01",
+        "extract_id_01"
+      ],
+      "task_count": 7,
+      "outcome_counts": {
+        "abstain": 2,
+        "answer": 5
+      },
+      "category_counts": {
+        "answerability": 2,
+        "arithmetic": 3,
+        "classification": 1,
+        "structured_extraction": 1
+      }
+    },
+    "validation": {
+      "task_ids": [
+        "sort_numbers_01",
+        "extract_date_01",
+        "timezone_missing_01"
+      ],
+      "task_count": 3,
+      "outcome_counts": {
+        "abstain": 1,
+        "answer": 2
+      },
+      "category_counts": {
+        "answerability": 1,
+        "structured_extraction": 1,
+        "transformation": 1
+      }
+    },
+    "test": {
+      "task_ids": [
+        "classify_transaction_01",
+        "incomplete_budget_01"
+      ],
+      "task_count": 2,
+      "outcome_counts": {
+        "abstain": 1,
+        "answer": 1
+      },
+      "category_counts": {
+        "answerability": 1,
+        "classification": 1
+      }
+    }
+  },
+  "exploratory_only": true,
+  "confirmatory_use_permitted": false,
+  "limitations": [
+    "The source dataset is a small constructed answerability pilot, not a broad benchmark.",
+    "Split generation does not independently validate task labels or task independence.",
+    "Do not use these splits for superiority claims or final held-out research conclusions."
+  ],
+  "warnings": [
+    "Dataset has no leakage_group annotations; only task-ID disjointness is enforced.",
+    "Review semantic/template similarity before treating these splits as independent."
+  ],
+  "manifest_sha256": "03a4428bc34cfd25719847124c15cfad1fff8076892cd2bc53a242c296357d97"
+}

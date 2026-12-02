@@ -23,3 +23,7 @@ class ModelAdapter(ABC):
     def supports_model(self, model_id: str) -> bool:
         """Check whether the adapter supports the requested model identifier."""
         pass
+
+    def close(self) -> None:
+        """Release provider resources owned by this adapter, if any."""
+        return None

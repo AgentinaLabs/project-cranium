@@ -62,3 +62,39 @@ def test_observable_state_and_decision():
     )
     assert decision.action == ControlAction.ACCEPT_RESPONSE
     assert decision.final_output == "Output text"
+
+
+def test_model_response_without_usage_is_marked_unknown():
+    response = ModelResponse(call_id="c-unknown", model_id="mock-model", content="text")
+    record = response.get_token_record()
+    assert record.is_unknown is True
+    assert record.has_exact_counts is False
+
+
+def test_model_response_with_partial_usage_is_marked_unknown():
+    response = ModelResponse(
+        call_id="c-partial",
+        model_id="gemini-test-model",
+        content="text",
+        token_usage={"prompt_tokens": 10, "total_tokens": 10},
+    )
+    record = response.get_token_record()
+    assert record.is_unknown is True
+    assert record.has_exact_counts is False
+    assert record.prompt_tokens == 10
+    assert record.completion_tokens is None
+
+
+def test_token_usage_record_requires_all_counts_for_exactness():
+    from cranium.types import TokenUsageRecord
+
+    record = TokenUsageRecord(prompt_tokens=5, total_tokens=5)
+    assert record.has_exact_counts is False
+
+
+def test_dataset_helpers_remain_available_as_lazy_top_level_exports():
+    import cranium
+
+    assert callable(cranium.build_labeled_episode_dataset)
+    assert callable(cranium.write_labeled_episode_dataset)
+    assert cranium.DatasetIntegrityError.__name__ == "DatasetIntegrityError"

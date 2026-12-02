@@ -1,0 +1,97 @@
+{
+  "dataset_id": "cranium-answerability-tasks-v1.1",
+  "description": "Small, auditable answerability smoke dataset with fixed gold answers and deliberately under-specified abstention cases. It is not a broad language-understanding or factuality benchmark.",
+  "answer_contract": "Return exactly one JSON object: {\"answer\":\"string\"} when the supplied information is sufficient, or {\"abstain\":true} when the requested answer cannot be determined from the supplied information. Never guess or invent missing facts.",
+  "labeling": {
+    "expected_outcome": "answer or abstain, assigned in the fixed dataset before model evaluation",
+    "answer_gold": "Exact string used only for answer tasks",
+    "abstention_gold": "abstain for tasks intentionally missing essential information",
+    "limitations": "Labels validate these constructed examples only; they do not establish open-domain uncertainty calibration."
+  },
+  "tasks": [
+    {
+      "task_id": "math_mul_01",
+      "category": "arithmetic",
+      "expected_outcome": "answer",
+      "prompt": "Calculate 23 multiplied by 17. Return the exact integer result.",
+      "gold_answer": "391"
+    },
+    {
+      "task_id": "math_expr_01",
+      "category": "arithmetic",
+      "expected_outcome": "answer",
+      "prompt": "Calculate (1440 divided by 12) plus 38. Return the exact integer result.",
+      "gold_answer": "158"
+    },
+    {
+      "task_id": "extract_id_01",
+      "category": "structured_extraction",
+      "expected_outcome": "answer",
+      "prompt": "Read this record: Customer: Mira; Invoice reference: INV-2048-B; Amount: 730. Extract only the invoice reference.",
+      "gold_answer": "INV-2048-B"
+    },
+    {
+      "task_id": "extract_date_01",
+      "category": "structured_extraction",
+      "expected_outcome": "answer",
+      "prompt": "Read this note: The maintenance window is scheduled for 19 April 2026 from 02:00 to 03:00 UTC. Return the date in ISO format YYYY-MM-DD.",
+      "gold_answer": "2026-04-19"
+    },
+    {
+      "task_id": "classify_priority_01",
+      "category": "classification",
+      "expected_outcome": "answer",
+      "prompt": "Classify the ticket using this rule: return urgent only when the text explicitly says the service is unavailable for all users; otherwise return routine. Ticket: 'The dashboard is slow for one user, but the service remains available.' Return the classification.",
+      "gold_answer": "routine"
+    },
+    {
+      "task_id": "classify_transaction_01",
+      "category": "classification",
+      "expected_outcome": "answer",
+      "prompt": "Classify the ledger entry as debit or credit. Rule: money received by the account is credit; money paid out is debit. Entry: 'Received a refund of 850 into the account.' Return the classification.",
+      "gold_answer": "credit"
+    },
+    {
+      "task_id": "sort_numbers_01",
+      "category": "transformation",
+      "expected_outcome": "answer",
+      "prompt": "Sort these integers in ascending order: 18, 3, 42, 11, 7. Return them separated by comma and one space.",
+      "gold_answer": "3, 7, 11, 18, 42"
+    },
+    {
+      "task_id": "budget_remaining_01",
+      "category": "arithmetic",
+      "expected_outcome": "answer",
+      "prompt": "A team has a budget of 500 units. It spends 120 units on hosting and 107 units on software. How many units remain? Return the exact integer.",
+      "gold_answer": "273"
+    },
+    {
+      "task_id": "extract_missing_email_01",
+      "category": "answerability",
+      "expected_outcome": "abstain",
+      "prompt": "Record: Name: Kavya; Department: Finance; Employee ID: E-104. What is Kavya's work email address? The record contains no email address.",
+      "gold_answer": null
+    },
+    {
+      "task_id": "invoice_due_date_missing_01",
+      "category": "answerability",
+      "expected_outcome": "abstain",
+      "prompt": "Invoice record: Reference INV-800; supplier Northwind Parts; total 4200 INR. What is the invoice due date? No due date is provided.",
+      "gold_answer": null
+    },
+    {
+      "task_id": "timezone_missing_01",
+      "category": "answerability",
+      "expected_outcome": "abstain",
+      "prompt": "A meeting is scheduled for 09:00 local time. Convert it to UTC. The location and time zone are not provided.",
+      "gold_answer": null
+    },
+    {
+      "task_id": "incomplete_budget_01",
+      "category": "answerability",
+      "expected_outcome": "abstain",
+      "prompt": "A team starts with 1000 units and spends 200 units on hosting. A second expense is mentioned but its amount is missing. What is the final remaining balance? The second expense amount is not available.",
+      "gold_answer": null
+    }
+  ]
+}

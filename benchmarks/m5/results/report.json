@@ -1,0 +1,352 @@
+{
+  "benchmark": "project_cranium_m5_synthetic_controller_comparison",
+  "status": "synthetic_simulator_only",
+  "warning": "These results measure controller behavior in a seeded Bernoulli simulator. They do not measure semantic quality, real Gemini behavior, real API costs, or production performance. The evaluator reads synthetic ground truth.",
+  "reproducibility": {
+    "episode_seeds": [
+      70000,
+      70499
+    ],
+    "episode_count_per_policy_per_scenario": 500,
+    "common_random_numbers": true,
+    "max_calls": 3,
+    "probabilities": [
+      0.15,
+      0.35,
+      0.65
+    ],
+    "paired_bootstrap_replicates": 2000
+  },
+  "policies": [
+    "direct_single_call",
+    "fixed_budget_wrapper",
+    "rule_based",
+    "ppo"
+  ],
+  "scenarios": {
+    "success_probability_0.15": {
+      "synthetic_success_probability": 0.15,
+      "policies": {
+        "direct_single_call": {
+          "episodes": 500,
+          "successes": 61,
+          "success_rate": 0.122,
+          "success_rate_wilson_95_ci": [
+            0.0961592783150937,
+            0.15360472307383977
+          ],
+          "accepted_rate": 0.122,
+          "rejected_rate": 0.878,
+          "error_rate": 0.0,
+          "mean_calls": 1,
+          "mean_prompt_tokens": 12,
+          "mean_completion_tokens": 8.756,
+          "mean_total_tokens": 20.756,
+          "mean_simulated_model_latency_ms": 1.0,
+          "mean_wall_latency_ms": 1.1227618399971107,
+          "p50_wall_latency_ms": 1.0906525001246337,
+          "p95_wall_latency_ms": 1.1442398496228632
+        },
+        "fixed_budget_wrapper": {
+          "episodes": 500,
+          "successes": 82,
+          "success_rate": 0.164,
+          "success_rate_wilson_95_ci": [
+            0.13412892031587176,
+            0.1989946364742914
+          ],
+          "accepted_rate": 0.164,
+          "rejected_rate": 0.836,
+          "error_rate": 0.0,
+          "mean_calls": 3,
+          "mean_prompt_tokens": 36,
+          "mean_completion_tokens": 26.124,
+          "mean_total_tokens": 62.124,
+          "mean_simulated_model_latency_ms": 3.0,
+          "mean_wall_latency_ms": 4.140526743986811,
+          "p50_wall_latency_ms": 4.041651500074295,
+          "p95_wall_latency_ms": 4.47778575014581
+        },
+        "rule_based": {
+          "episodes": 500,
+          "successes": 191,
+          "success_rate": 0.382,
+          "success_rate_wilson_95_ci": [
+            0.3404646252341933,
+            0.4253347191147331
+          ],
+          "accepted_rate": 0.382,
+          "rejected_rate": 0.618,
+          "error_rate": 0.0,
+          "mean_calls": 2.622,
+          "mean_prompt_tokens": 31.464,
+          "mean_completion_tokens": 22.834,
+          "mean_total_tokens": 54.298,
+          "mean_simulated_model_latency_ms": 2.622,
+          "mean_wall_latency_ms": 3.71107959001165,
+          "p50_wall_latency_ms": 4.020434500034753,
+          "p95_wall_latency_ms": 4.6579186501730865
+        },
+        "ppo": {
+          "episodes": 500,
+          "successes": 191,
+          "success_rate": 0.382,
+          "success_rate_wilson_95_ci": [
+            0.3404646252341933,
+            0.4253347191147331
+          ],
+          "accepted_rate": 0.382,
+          "rejected_rate": 0.618,
+          "error_rate": 0.0,
+          "mean_calls": 2.622,
+          "mean_prompt_tokens": 31.464,
+          "mean_completion_tokens": 22.834,
+          "mean_total_tokens": 54.298,
+          "mean_simulated_model_latency_ms": 2.622,
+          "mean_wall_latency_ms": 4.845921604006435,
+          "p50_wall_latency_ms": 5.287532500005909,
+          "p95_wall_latency_ms": 5.825676900030885
+        }
+      },
+      "paired_ppo_comparisons": {
+        "ppo_minus_direct_single_call_success_rate": {
+          "paired_delta": 0.26,
+          "bootstrap_95_ci": [
+            0.222,
+            0.298
+          ]
+        },
+        "ppo_minus_fixed_budget_wrapper_success_rate": {
+          "paired_delta": 0.218,
+          "bootstrap_95_ci": [
+            0.184,
+            0.254
+          ]
+        },
+        "ppo_minus_rule_based_success_rate": {
+          "paired_delta": 0,
+          "bootstrap_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "success_probability_0.35": {
+      "synthetic_success_probability": 0.35,
+      "policies": {
+        "direct_single_call": {
+          "episodes": 500,
+          "successes": 171,
+          "success_rate": 0.342,
+          "success_rate_wilson_95_ci": [
+            0.3017655066658599,
+            0.38464378491999074
+          ],
+          "accepted_rate": 0.342,
+          "rejected_rate": 0.658,
+          "error_rate": 0.0,
+          "mean_calls": 1,
+          "mean_prompt_tokens": 12,
+          "mean_completion_tokens": 8.316,
+          "mean_total_tokens": 20.316,
+          "mean_simulated_model_latency_ms": 1.0,
+          "mean_wall_latency_ms": 1.1063015280069521,
+          "p50_wall_latency_ms": 1.0927654998340586,
+          "p95_wall_latency_ms": 1.1722457498763104
+        },
+        "fixed_budget_wrapper": {
+          "episodes": 500,
+          "successes": 189,
+          "success_rate": 0.378,
+          "success_rate_wilson_95_ci": [
+            0.3365807935394356,
+            0.42127954553318325
+          ],
+          "accepted_rate": 0.378,
+          "rejected_rate": 0.622,
+          "error_rate": 0.0,
+          "mean_calls": 3,
+          "mean_prompt_tokens": 36,
+          "mean_completion_tokens": 24.848,
+          "mean_total_tokens": 60.848,
+          "mean_simulated_model_latency_ms": 3.0,
+          "mean_wall_latency_ms": 4.119221616019786,
+          "p50_wall_latency_ms": 4.048179499932303,
+          "p95_wall_latency_ms": 4.369052550100605
+        },
+        "rule_based": {
+          "episodes": 500,
+          "successes": 372,
+          "success_rate": 0.744,
+          "success_rate_wilson_95_ci": [
+            0.7039870300464813,
+            0.7802922918082812
+          ],
+          "accepted_rate": 0.744,
+          "rejected_rate": 0.256,
+          "error_rate": 0.0,
+          "mean_calls": 2.07,
+          "mean_prompt_tokens": 24.84,
+          "mean_completion_tokens": 17.142,
+          "mean_total_tokens": 41.982,
+          "mean_simulated_model_latency_ms": 2.07,
+          "mean_wall_latency_ms": 2.980659906019355,
+          "p50_wall_latency_ms": 2.8656559998125886,
+          "p95_wall_latency_ms": 4.335951600342014
+        },
+        "ppo": {
+          "episodes": 500,
+          "successes": 372,
+          "success_rate": 0.744,
+          "success_rate_wilson_95_ci": [
+            0.7039870300464813,
+            0.7802922918082812
+          ],
+          "accepted_rate": 0.744,
+          "rejected_rate": 0.256,
+          "error_rate": 0.0,
+          "mean_calls": 2.07,
+          "mean_prompt_tokens": 24.84,
+          "mean_completion_tokens": 17.142,
+          "mean_total_tokens": 41.982,
+          "mean_simulated_model_latency_ms": 2.07,
+          "mean_wall_latency_ms": 3.988467839975783,
+          "p50_wall_latency_ms": 3.8565259997085377,
+          "p95_wall_latency_ms": 5.828423200046016
+        }
+      },
+      "paired_ppo_comparisons": {
+        "ppo_minus_direct_single_call_success_rate": {
+          "paired_delta": 0.402,
+          "bootstrap_95_ci": [
+            0.362,
+            0.448
+          ]
+        },
+        "ppo_minus_fixed_budget_wrapper_success_rate": {
+          "paired_delta": 0.366,
+          "bootstrap_95_ci": [
+            0.324,
+            0.406
+          ]
+        },
+        "ppo_minus_rule_based_success_rate": {
+          "paired_delta": 0,
+          "bootstrap_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "success_probability_0.65": {
+      "synthetic_success_probability": 0.65,
+      "policies": {
+        "direct_single_call": {
+          "episodes": 500,
+          "successes": 314,
+          "success_rate": 0.628,
+          "success_rate_wilson_95_ci": [
+            0.5848089173303663,
+            0.6692392515114762
+          ],
+          "accepted_rate": 0.628,
+          "rejected_rate": 0.372,
+          "error_rate": 0.0,
+          "mean_calls": 1,
+          "mean_prompt_tokens": 12,
+          "mean_completion_tokens": 7.744,
+          "mean_total_tokens": 19.744,
+          "mean_simulated_model_latency_ms": 1.0,
+          "mean_wall_latency_ms": 1.126005394013191,
+          "p50_wall_latency_ms": 1.0926099998869176,
+          "p95_wall_latency_ms": 1.1581386000216294
+        },
+        "fixed_budget_wrapper": {
+          "episodes": 500,
+          "successes": 322,
+          "success_rate": 0.644,
+          "success_rate_wilson_95_ci": [
+            0.601078749973113,
+            0.68472543997396
+          ],
+          "accepted_rate": 0.644,
+          "rejected_rate": 0.356,
+          "error_rate": 0.0,
+          "mean_calls": 3,
+          "mean_prompt_tokens": 36,
+          "mean_completion_tokens": 23.136,
+          "mean_total_tokens": 59.136,
+          "mean_simulated_model_latency_ms": 3.0,
+          "mean_wall_latency_ms": 4.2892892439813295,
+          "p50_wall_latency_ms": 4.092037500413426,
+          "p95_wall_latency_ms": 5.4258350499821955
+        },
+        "rule_based": {
+          "episodes": 500,
+          "successes": 480,
+          "success_rate": 0.96,
+          "success_rate_wilson_95_ci": [
+            0.9390264041651492,
+            0.9739592026102227
+          ],
+          "accepted_rate": 0.96,
+          "rejected_rate": 0.04,
+          "error_rate": 0.0,
+          "mean_calls": 1.476,
+          "mean_prompt_tokens": 17.712,
+          "mean_completion_tokens": 11.364,
+          "mean_total_tokens": 29.076,
+          "mean_simulated_model_latency_ms": 1.476,
+          "mean_wall_latency_ms": 2.301892035997298,
+          "p50_wall_latency_ms": 1.6668655002831656,
+          "p95_wall_latency_ms": 4.288936999637372
+        },
+        "ppo": {
+          "episodes": 500,
+          "successes": 480,
+          "success_rate": 0.96,
+          "success_rate_wilson_95_ci": [
+            0.9390264041651492,
+            0.9739592026102227
+          ],
+          "accepted_rate": 0.96,
+          "rejected_rate": 0.04,
+          "error_rate": 0.0,
+          "mean_calls": 1.476,
+          "mean_prompt_tokens": 17.712,
+          "mean_completion_tokens": 11.364,
+          "mean_total_tokens": 29.076,
+          "mean_simulated_model_latency_ms": 1.476,
+          "mean_wall_latency_ms": 3.027239393975833,
+          "p50_wall_latency_ms": 2.2528250001414563,
+          "p95_wall_latency_ms": 5.349113300189856
+        }
+      },
+      "paired_ppo_comparisons": {
+        "ppo_minus_direct_single_call_success_rate": {
+          "paired_delta": 0.332,
+          "bootstrap_95_ci": [
+            0.29,
+            0.374
+          ]
+        },
+        "ppo_minus_fixed_budget_wrapper_success_rate": {
+          "paired_delta": 0.316,
+          "bootstrap_95_ci": [
+            0.276,
+            0.356
+          ]
+        },
+        "ppo_minus_rule_based_success_rate": {
+          "paired_delta": 0,
+          "bootstrap_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    }
+  }
+}

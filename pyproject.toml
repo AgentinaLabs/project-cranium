@@ -18,6 +18,25 @@ dependencies = []
 dev = [
     "pytest>=8.0.0",
     "ruff>=0.5.0",
+    "pytest-cov>=6.0.0",
+]
+gemini = [
+    "google-genai>=2.34.0,<3.0.0",
+]
+openai = [
+    "openai>=1.66.0,<3.0.0",
+]
+anthropic = [
+    "anthropic>=2.0.0,<3.0.0",
+]
+providers = [
+    "google-genai>=2.34.0,<3.0.0",
+    "openai>=1.66.0,<3.0.0",
+    "anthropic>=2.0.0,<3.0.0",
+]
+rl = [
+    "torch>=2.2.0",
+    "numpy>=1.26.4",
 ]
 
 [tool.pytest.ini_options]
