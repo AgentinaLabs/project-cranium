@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentinalabs.example/project-cranium/reward-profile.schema.json",
+  "title": "Project Cranium Explicit Reward Profile",
+  "description": "An experiment must provide every weight explicitly. This schema does not prescribe recommended coefficients.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_utility",
+    "provider_attempts",
+    "tokens",
+    "latency",
+    "provider_cost",
+    "allow_estimated_tokens",
+    "allow_estimated_provider_cost"
+  ],
+  "properties": {
+    "task_utility": { "type": "number", "exclusiveMinimum": 0 },
+    "provider_attempts": { "type": "number", "minimum": 0 },
+    "tokens": { "type": "number", "minimum": 0 },
+    "latency": { "type": "number", "minimum": 0 },
+    "provider_cost": { "type": "number", "minimum": 0 },
+    "allow_estimated_tokens": { "type": "boolean" },
+    "allow_estimated_provider_cost": { "type": "boolean" }
+  }
+}

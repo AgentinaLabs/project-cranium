@@ -26,7 +26,7 @@ class ProvisionalBaselinePolicy(PolicyEngine):
     def __init__(
         self,
         default_model: str = "mock-model",
-        temperature: float = 0.7,
+        temperature: float | None = 0.7,
         max_tokens: int = 1024,
     ) -> None:
         self.default_model = default_model

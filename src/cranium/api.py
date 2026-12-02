@@ -6,12 +6,14 @@ from typing import Any
 
 from cranium.adapters.mock import MockModelAdapter
 from cranium.gateway import CraniumGateway, GatewayResponse
+from cranium.trajectory import TrajectorySink
 from cranium.types import IncomingRequest
 
 
 def create_gateway(
     adapter: Any | None = None,
     preserve_full_prompts: bool = False,
+    trajectory_sink: TrajectorySink | None = None,
 ) -> CraniumGateway:
     """Factory to create a configured CraniumGateway instance.
 
@@ -21,6 +23,7 @@ def create_gateway(
     return CraniumGateway(
         adapter=model_adapter,
         preserve_full_prompts=preserve_full_prompts,
+        trajectory_sink=trajectory_sink,
     )
 
 

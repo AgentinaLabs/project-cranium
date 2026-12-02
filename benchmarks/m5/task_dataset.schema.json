@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentinalabs.com/schemas/cranium-answerability-task-dataset-v1.json",
+  "title": "Cranium Answerability Task Dataset",
+  "description": "Versioned, auditable task data consumed by the M5, M6 and M4 experimental runners.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dataset_id",
+    "description",
+    "answer_contract",
+    "labeling",
+    "tasks"
+  ],
+  "properties": {
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "answer_contract": {
+      "type": "string",
+      "minLength": 1
+    },
+    "labeling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expected_outcome",
+        "answer_gold",
+        "abstention_gold",
+        "limitations"
+      ],
+      "properties": {
+        "expected_outcome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "answer_gold": {
+          "type": "string",
+          "minLength": 1
+        },
+        "abstention_gold": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limitations": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task_id",
+          "category",
+          "expected_outcome",
+          "prompt",
+          "gold_answer"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_outcome": {
+            "enum": [
+              "answer",
+              "abstain"
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "gold_answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leakage_group": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional group identifier for keeping related or derived tasks in one split."
+          },
+          "gold_answers": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Optional multiple accepted reference spans for SQuAD-style evaluation."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "expected_outcome": {
+                  "const": "answer"
+                }
+              },
+              "required": [
+                "expected_outcome"
+              ]
+            },
+            "then": {
+              "properties": {
+                "gold_answer": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "gold_answers": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "expected_outcome": {
+                  "const": "abstain"
+                }
+              },
+              "required": [
+                "expected_outcome"
+              ]
+            },
+            "then": {
+              "properties": {
+                "gold_answer": {
+                  "type": "null"
+                },
+                "gold_answers": {
+                  "maxItems": 0
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Optional data-source, license, attribution and transformation metadata.",
+      "additionalProperties": true
+    }
+  }
+}

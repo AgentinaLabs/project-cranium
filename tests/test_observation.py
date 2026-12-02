@@ -70,6 +70,7 @@ def test_resource_observability_explicit_unknown_tokens():
     state = builder.build_state(step=2, total_calls_made=1, latest_response=resp)
     assert state.cumulative_token_usage.is_unknown is True
     assert state.cumulative_token_usage.has_exact_counts is False
+    assert state.remaining_token_budget is None
 
 
 def test_monotonic_clock_elapsed_time():

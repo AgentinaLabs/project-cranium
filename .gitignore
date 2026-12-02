@@ -61,3 +61,17 @@ experiments/runs/
 benchmarks/results/
 tmp/
 scratch/
+
+# Local live-provider experiment outputs (keep source/docs in these trees)
+experiments/m4/live_runs/
+benchmarks/m6/gemini/
+benchmarks/m6/openai/
+benchmarks/m6/anthropic/
+benchmarks/m6/comparisons/
+artifacts/trajectories/
+artifacts/m4/ppo_live_candidate.pt
+*.jsonl.lock
+
+# External benchmark source files (download locally; do not commit raw corpora)
+benchmarks/m5/datasets/raw/
+benchmarks/m5/datasets/generated/

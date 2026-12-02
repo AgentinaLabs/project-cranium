@@ -7,6 +7,8 @@ and real-time request deadlines before delegating calls to the underlying model 
 from __future__ import annotations
 
 import concurrent.futures
+import math
+from dataclasses import replace
 
 from cranium.adapters.base import ModelAdapter
 from cranium.telemetry import ExecutionEventType, ExecutionTrace, redact_prompt
@@ -89,9 +91,62 @@ class ControlledCallManager:
         model_request: OutgoingModelRequest,
         original_request: IncomingRequest,
         current_calls_made: int,
-        current_cumulative_tokens: int = 0,
+        current_cumulative_tokens: int | None = 0,
     ) -> tuple[bool, str | None]:
         """Validate an outgoing call against quotas, whitelists, and token budget."""
+        # Validate the request envelope before inspecting fields or dispatching.
+        if not isinstance(model_request, OutgoingModelRequest):
+            return False, "Model call rejected: expected an OutgoingModelRequest."
+        if not isinstance(model_request.call_id, str) or not model_request.call_id.strip():
+            return False, "Model call rejected: call_id must be a non-empty string."
+        if not isinstance(model_request.request_id, str) or not model_request.request_id.strip():
+            return False, "Model call rejected: request_id must be a non-empty string."
+        if original_request.request_id and model_request.request_id != original_request.request_id:
+            return False, "Model call rejected: request_id does not match the active request."
+        if not isinstance(model_request.model_id, str) or not model_request.model_id.strip():
+            return False, "Model call rejected: model_id must be a non-empty string."
+        if not isinstance(model_request.prompt, str) or not model_request.prompt.strip():
+            return False, "Model call rejected: Outgoing prompt cannot be empty."
+        if (
+            isinstance(model_request.timeout_seconds, bool)
+            or not isinstance(model_request.timeout_seconds, (int, float))
+            or not math.isfinite(model_request.timeout_seconds)
+            or model_request.timeout_seconds <= 0
+        ):
+            return False, "Model call rejected: timeout_seconds must be finite and positive."
+        if model_request.temperature is not None and (
+            isinstance(model_request.temperature, bool)
+            or not isinstance(model_request.temperature, (int, float))
+            or not math.isfinite(model_request.temperature)
+            or not 0.0 <= model_request.temperature <= 2.0
+        ):
+            return False, "Model call rejected: temperature must be finite and between 0 and 2."
+        if model_request.max_tokens is not None and (
+            isinstance(model_request.max_tokens, bool)
+            or not isinstance(model_request.max_tokens, int)
+            or model_request.max_tokens < 1
+        ):
+            return False, "Model call rejected: max_tokens must be a positive integer or None."
+        if model_request.estimated_prompt_tokens is not None and (
+            isinstance(model_request.estimated_prompt_tokens, bool)
+            or not isinstance(model_request.estimated_prompt_tokens, int)
+            or model_request.estimated_prompt_tokens < 1
+        ):
+            return (
+                False,
+                "Model call rejected: estimated_prompt_tokens must be a positive integer.",
+            )
+        if not isinstance(model_request.stop_sequences, list) or any(
+            not isinstance(sequence, str) or not sequence
+            for sequence in model_request.stop_sequences
+        ):
+            return (
+                False,
+                "Model call rejected: stop_sequences must be a list of non-empty strings.",
+            )
+        if not isinstance(model_request.metadata, dict):
+            return False, "Model call rejected: metadata must be a dictionary."
+
         # 1. Check call quota
         if current_calls_made >= original_request.max_permitted_calls:
             return (
@@ -115,15 +170,15 @@ class ControlledCallManager:
                 f"Adapter does not support requested model '{model_request.model_id}'.",
             )
 
-        # 4. Check prompt validity
-        if not model_request.prompt.strip():
-            return (
-                False,
-                "Model call rejected: Outgoing prompt cannot be empty.",
-            )
-
-        # 5. Check cumulative token budget reservation
+        # 5. Check cumulative token budget reservation. A ceiling cannot be
+        # enforced if the provider output allowance is unbounded/unspecified.
         if original_request.max_cumulative_tokens is not None:
+            if model_request.max_tokens is None:
+                return (
+                    False,
+                    "Token budget exceeded: max_tokens must be explicitly bounded "
+                    "when max_cumulative_tokens is active.",
+                )
             prompt_est = (
                 model_request.estimated_prompt_tokens
                 if model_request.estimated_prompt_tokens is not None
@@ -131,6 +186,12 @@ class ControlledCallManager:
             )
             output_allowance = model_request.max_tokens or 0
             required_reservation = prompt_est + output_allowance
+            if current_cumulative_tokens is None:
+                return (
+                    False,
+                    "Token budget exceeded: previous token usage is unknown, so remaining "
+                    "budget cannot be verified safely.",
+                )
             remaining_budget = max(
                 0, original_request.max_cumulative_tokens - current_cumulative_tokens
             )
@@ -151,7 +212,7 @@ class ControlledCallManager:
         model_request: OutgoingModelRequest,
         original_request: IncomingRequest,
         current_calls_made: int,
-        current_cumulative_tokens: int = 0,
+        current_cumulative_tokens: int | None = 0,
         trace: ExecutionTrace | None = None,
         effective_timeout: float | None = None,
     ) -> ModelResponse:
@@ -181,8 +242,10 @@ class ControlledCallManager:
                     else estimate_prompt_tokens(model_request.prompt)
                 )
                 required = prompt_est + (model_request.max_tokens or 0)
-                remaining = max(
-                    0, (original_request.max_cumulative_tokens or 0) - current_cumulative_tokens
+                remaining = (
+                    max(0, original_request.max_cumulative_tokens - current_cumulative_tokens)
+                    if current_cumulative_tokens is not None
+                    else 0
                 )
                 raise TokenBudgetExceededError(rejection_reason or "", required, remaining)
             if "call quota exceeded" in reason_lower:
@@ -212,7 +275,10 @@ class ControlledCallManager:
             )
 
         # Dispatch call with bounded real-time deadline
-        future = self._executor.submit(self.adapter.execute_call, model_request)
+        # Pass the effective gateway deadline through to adapters that support
+        # provider-side transport timeouts, while retaining the outer wait bound.
+        dispatch_request = replace(model_request, timeout_seconds=timeout)
+        future = self._executor.submit(self.adapter.execute_call, dispatch_request)
         try:
             response: ModelResponse = future.result(timeout=timeout)
         except concurrent.futures.TimeoutError as exc:

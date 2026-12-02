@@ -196,3 +196,140 @@ def test_token_budget_reconciliation_multi_call():
         manager.execute(req2, orig_req, current_calls_made=1, current_cumulative_tokens=40)
 
     manager.shutdown()
+
+
+def test_effective_timeout_is_forwarded_to_adapter():
+    class TimeoutRecordingAdapter(MockModelAdapter):
+        def __init__(self):
+            super().__init__(simulated_latency_ms=0.0)
+            self.received_timeout = None
+
+        def execute_call(self, request):
+            self.received_timeout = request.timeout_seconds
+            return super().execute_call(request)
+
+    adapter = TimeoutRecordingAdapter()
+    manager = ControlledCallManager(adapter=adapter)
+    original = IncomingRequest(prompt="Test", timeout_seconds=10.0)
+    outgoing = OutgoingModelRequest(
+        call_id="c-effective",
+        request_id="r-effective",
+        model_id="mock-model",
+        prompt="Test",
+        timeout_seconds=8.0,
+    )
+
+    manager.execute(
+        model_request=outgoing,
+        original_request=original,
+        current_calls_made=0,
+        effective_timeout=2.5,
+    )
+    manager.shutdown(wait=True)
+
+    assert adapter.received_timeout == 2.5
+
+
+def test_unknown_previous_usage_blocks_budgeted_followup_call():
+    adapter = MockModelAdapter(simulated_latency_ms=0.0)
+    manager = ControlledCallManager(adapter=adapter)
+    original = IncomingRequest(prompt="Test", max_cumulative_tokens=100)
+    outgoing = OutgoingModelRequest(
+        call_id="c-unknown-budget",
+        request_id="r-unknown-budget",
+        model_id="mock-model",
+        prompt="Follow-up call",
+        max_tokens=10,
+    )
+
+    with pytest.raises(TokenBudgetExceededError, match="usage is unknown"):
+        manager.execute(
+            model_request=outgoing,
+            original_request=original,
+            current_calls_made=1,
+            current_cumulative_tokens=None,
+        )
+
+    manager.shutdown(wait=True)
+    assert adapter.call_history == []
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"call_id": "   "}, "call_id"),
+        ({"model_id": ""}, "model_id"),
+        ({"timeout_seconds": 0.0}, "timeout_seconds"),
+        ({"timeout_seconds": float("nan")}, "timeout_seconds"),
+        ({"temperature": float("inf")}, "temperature"),
+        ({"temperature": -0.1}, "temperature"),
+        ({"max_tokens": True}, "max_tokens"),
+        ({"max_tokens": 0}, "max_tokens"),
+        ({"estimated_prompt_tokens": 0}, "estimated_prompt_tokens"),
+        ({"stop_sequences": ["valid", ""]}, "stop_sequences"),
+        ({"metadata": []}, "metadata"),
+    ],
+)
+def test_call_manager_rejects_malformed_model_request(overrides, message):
+    from dataclasses import replace
+
+    adapter = MockModelAdapter(simulated_latency_ms=0.0)
+    manager = ControlledCallManager(adapter=adapter)
+    original = IncomingRequest(
+        prompt="Validated prompt",
+        request_id="active-request",
+        allowed_models=["mock-model"],
+    )
+    outgoing = OutgoingModelRequest(
+        call_id="validated-call",
+        request_id="active-request",
+        model_id="mock-model",
+        prompt="Validated prompt",
+    )
+    outgoing = replace(outgoing, **overrides)
+
+    with pytest.raises(UnauthorizedCallError, match=message):
+        manager.execute(outgoing, original, current_calls_made=0)
+
+    manager.shutdown(wait=True)
+    assert adapter.call_history == []
+
+
+def test_call_manager_rejects_mismatched_request_id_even_outside_gateway():
+    adapter = MockModelAdapter(simulated_latency_ms=0.0)
+    manager = ControlledCallManager(adapter=adapter)
+    original = IncomingRequest(prompt="Request boundary", request_id="active-request")
+    outgoing = OutgoingModelRequest(
+        call_id="wrong-request-call",
+        request_id="other-request",
+        model_id="mock-model",
+        prompt="Request boundary",
+    )
+
+    with pytest.raises(UnauthorizedCallError, match="does not match the active request"):
+        manager.execute(outgoing, original, current_calls_made=0)
+
+    manager.shutdown(wait=True)
+    assert adapter.call_history == []
+
+
+def test_cumulative_token_budget_requires_bounded_output_tokens():
+    adapter = MockModelAdapter(simulated_latency_ms=0.0)
+    manager = ControlledCallManager(adapter=adapter)
+    original = IncomingRequest(
+        prompt="Bounded output required",
+        max_cumulative_tokens=200,
+    )
+    outgoing = OutgoingModelRequest(
+        call_id="unbounded-output-call",
+        request_id="unbounded-output-request",
+        model_id="mock-model",
+        prompt="Bounded output required",
+        max_tokens=None,
+    )
+
+    with pytest.raises(TokenBudgetExceededError, match="max_tokens must be explicitly bounded"):
+        manager.execute(outgoing, original, current_calls_made=0)
+
+    manager.shutdown(wait=True)
+    assert adapter.call_history == []

@@ -1,0 +1,57 @@
+{
+  "experiment": "m4_ppo_synthetic_simulator",
+  "warning": "Synthetic Bernoulli success oracle only. These results do not measure real LLM semantic quality, provider behavior, or production effectiveness.",
+  "seed": 7,
+  "training_episodes": 1200,
+  "training_success_probability": 0.35,
+  "test_seed_range": [
+    50000,
+    50499
+  ],
+  "comparisons": {
+    "success_probability_0.15": {
+      "ppo": {
+        "episodes": 500.0,
+        "success_rate": 0.39,
+        "average_calls": 2.486,
+        "average_terminal_reward": -0.10167999999999998
+      },
+      "rule_based_baseline": {
+        "episodes": 500.0,
+        "success_rate": 0.39,
+        "average_calls": 2.486,
+        "average_terminal_reward": -0.10167999999999998
+      }
+    },
+    "success_probability_0.35": {
+      "ppo": {
+        "episodes": 500.0,
+        "success_rate": 0.724,
+        "average_calls": 2.032,
+        "average_terminal_reward": 0.42896000000000006
+      },
+      "rule_based_baseline": {
+        "episodes": 500.0,
+        "success_rate": 0.724,
+        "average_calls": 2.032,
+        "average_terminal_reward": 0.42896000000000006
+      }
+    },
+    "success_probability_0.65": {
+      "ppo": {
+        "episodes": 500.0,
+        "success_rate": 0.964,
+        "average_calls": 1.456,
+        "average_terminal_reward": 0.83024
+      },
+      "rule_based_baseline": {
+        "episodes": 500.0,
+        "success_rate": 0.964,
+        "average_calls": 1.456,
+        "average_terminal_reward": 0.83024
+      }
+    }
+  },
+  "checkpoint": "artifacts/m4/ppo_simulator.pt",
+  "policy_training_steps": 3150
+}
