@@ -73,10 +73,11 @@ def test_resource_observability_explicit_unknown_tokens():
     assert state.remaining_token_budget is None
 
 
-def test_monotonic_clock_elapsed_time():
+def test_monotonic_clock_elapsed_time(monkeypatch):
     req = IncomingRequest(prompt="Timing test")
-    builder = StateBuilder(req)
+    monotonic_values = iter((100.0, 100.02))
+    monkeypatch.setattr(time, "monotonic", lambda: next(monotonic_values))
 
-    time.sleep(0.02)
+    builder = StateBuilder(req)
     state = builder.build_state(step=1, total_calls_made=0)
-    assert state.elapsed_time_seconds >= 0.015
+    assert abs(state.elapsed_time_seconds - 0.02) < 1e-9
